@@ -224,5 +224,59 @@ class TechnicalAnalysisTests(unittest.TestCase):
             avria.analyze_crypto_closes("BTCUSDT", [100.0] * 59 + [0.0])
 
 
+class BackendDeploymentTests(unittest.TestCase):
+    def test_database_creates_configured_persistent_directory(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            configured_path = Path(temp_dir) / "persistent" / "nested" / "avria.sqlite3"
+            with patch.object(avria, "DB_PATH", configured_path):
+                with avria.db() as connection:
+                    connection.execute("CREATE TABLE deployment_probe (id INTEGER)")
+                self.assertTrue(configured_path.is_file())
+
+    def test_crypto_analysis_endpoint_uses_market_candles(self):
+        closes = [100 + index * 0.2 for index in range(60)]
+        candles = [[0, "0", "0", "0", str(value), "0"] for value in closes]
+
+        class FakeResponse:
+            def raise_for_status(self):
+                return None
+
+            def json(self):
+                return candles
+
+        class FakeAsyncClient:
+            def __init__(self, timeout):
+                self.timeout = timeout
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, traceback):
+                return False
+
+            async def get(self, url, params):
+                self.url = url
+                self.params = params
+                return FakeResponse()
+
+        async def scenario():
+            with patch.object(avria.httpx, "AsyncClient", FakeAsyncClient):
+                result = await avria.crypto_analysis("btcusdt")
+            self.assertEqual(result["symbol"], "BTCUSDT")
+            self.assertEqual(result["candles_analyzed"], 60)
+            self.assertEqual(result["timeframe"], "1m")
+            self.assertIn(result["signal"], {"BUY", "SELL", "HOLD"})
+
+        asyncio.run(scenario())
+
+    def test_crypto_analysis_endpoint_rejects_unknown_symbol(self):
+        async def scenario():
+            with self.assertRaises(HTTPException) as error:
+                await avria.crypto_analysis("DOGEUSDT")
+            self.assertEqual(error.exception.status_code, 404)
+
+        asyncio.run(scenario())
+
+
 if __name__ == "__main__":
     unittest.main()
