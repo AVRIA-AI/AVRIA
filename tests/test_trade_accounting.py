@@ -222,6 +222,10 @@ class TechnicalAnalysisTests(unittest.TestCase):
             avria.analyze_crypto_closes("BTCUSDT", [100.0] * 20)
         with self.assertRaises(ValueError):
             avria.analyze_crypto_closes("BTCUSDT", [100.0] * 59 + [0.0])
+        with self.assertRaises(ValueError):
+            avria.analyze_crypto_closes("BTCUSDT", [100.0] * 59 + [float("nan")])
+        with self.assertRaises(ValueError):
+            avria.analyze_crypto_closes("BTCUSDT", [100.0] * 59 + [float("inf")])
 
 
 class BackendDeploymentTests(unittest.TestCase):
