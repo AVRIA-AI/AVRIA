@@ -162,7 +162,7 @@ class TelegramAuthenticationTests(unittest.TestCase):
             "query_id": "AAExampleQuery",
             "user": json.dumps({"id": 123456789, "first_name": "AVRIA Test"}, separators=(",", ":")),
         }
-        check_string = "\\n".join(
+        check_string = "\n".join(
             f"{key}={value}" for key, value in sorted(values.items())
         )
         secret_key = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
