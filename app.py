@@ -142,14 +142,25 @@ async def list_trades(request: Request):
 async def create_trade(payload: TradeRequest, request: Request):
     user_id = await get_user_id(request)
     with closing(db()) as conn:
+        # Lock the balance row before checking and debiting it. This prevents
+        # concurrent requests from spending the same demo funds twice.
+        conn.execute("BEGIN IMMEDIATE")
         ensure_account(conn, user_id)
-        acc = conn.execute("SELECT balance FROM accounts WHERE user_id=?", (user_id,)).fetchone()
+        acc = conn.execute(
+            "SELECT balance FROM accounts WHERE user_id=?",
+            (user_id,),
+        ).fetchone()
         if payload.amount > acc["balance"]:
             raise HTTPException(400, "Insufficient demo balance")
-        conn.execute("UPDATE accounts SET balance=balance-? WHERE user_id=?", (payload.amount, user_id))
-        cur = conn.execute("""INSERT INTO trades(user_id,market,asset,side,amount,status)
-                              VALUES(?,?,?,?,?,'OPEN')""",
-                           (user_id, payload.market, payload.asset, payload.side, payload.amount))
+        conn.execute(
+            "UPDATE accounts SET balance=balance-? WHERE user_id=?",
+            (payload.amount, user_id),
+        )
+        cur = conn.execute(
+            """INSERT INTO trades(user_id,market,asset,side,amount,status)
+               VALUES(?,?,?,?,?,'OPEN')""",
+            (user_id, payload.market, payload.asset, payload.side, payload.amount),
+        )
         conn.commit()
         return {"ok": True, "trade_id": cur.lastrowid, "message": "Demo trade opened"}
 
