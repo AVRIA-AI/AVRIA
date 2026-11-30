@@ -158,15 +158,31 @@ async def create_trade(payload: TradeRequest, request: Request):
 async def close_trade(trade_id: int, payload: CloseTradeRequest, request: Request):
     user_id = await get_user_id(request)
     with closing(db()) as conn:
-        row = conn.execute("SELECT amount,status FROM trades WHERE id=? AND user_id=?", (trade_id, user_id)).fetchone()
+        # Serialize close operations so the same position cannot be credited twice.
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT amount,status FROM trades WHERE id=? AND user_id=?",
+            (trade_id, user_id),
+        ).fetchone()
         if not row:
             raise HTTPException(404, "Trade not found")
         if row["status"] != "OPEN":
             raise HTTPException(400, "Trade is already closed")
-        returned = max(0, row["amount"] + payload.pnl)
-        conn.execute("UPDATE accounts SET balance=balance+? WHERE user_id=?", (returned, user_id))
-        conn.execute("UPDATE trades SET status='CLOSED',pnl=?,closed_at=CURRENT_TIMESTAMP WHERE id=?",
-                     (payload.pnl, trade_id))
+        if payload.pnl < -row["amount"]:
+            raise HTTPException(400, "Loss cannot exceed the position investment")
+
+        returned = row["amount"] + payload.pnl
+        updated = conn.execute(
+            """UPDATE trades SET status='CLOSED',pnl=?,closed_at=CURRENT_TIMESTAMP
+               WHERE id=? AND user_id=? AND status='OPEN'""",
+            (payload.pnl, trade_id, user_id),
+        )
+        if updated.rowcount != 1:
+            raise HTTPException(409, "Trade was already closed")
+        conn.execute(
+            "UPDATE accounts SET balance=balance+? WHERE user_id=?",
+            (returned, user_id),
+        )
         conn.commit()
         return {"ok": True, "returned_to_balance": returned}
 
