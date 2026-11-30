@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import math
 import os
 import sqlite3
 import time
@@ -234,7 +235,10 @@ def calculate_ema(values: list[float], period: int) -> float:
 def analyze_crypto_closes(symbol: str, closes: list[float]) -> dict:
     if symbol not in SUPPORTED_CRYPTO_SYMBOLS:
         raise ValueError("Unsupported crypto symbol")
-    if len(closes) < 30 or any(not isinstance(v, (int, float)) or v <= 0 for v in closes):
+    if len(closes) < 30 or any(
+        not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0
+        for v in closes
+    ):
         raise ValueError("At least 30 positive closing prices are required")
 
     ema_fast = calculate_ema(closes, 9)
