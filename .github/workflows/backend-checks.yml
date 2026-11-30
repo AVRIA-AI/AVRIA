@@ -24,3 +24,20 @@ jobs:
         run: python -m py_compile app.py
       - name: Build backend container
         run: docker build -t avria-api:test .
+      - name: Smoke-test container with persistent volume
+        run: |
+          docker run -d --name avria-api-test -p 8000:8000 \
+            -v avria-test-data:/data \
+            -e DEV_MODE=true \
+            -e PORT=8000 \
+            avria-api:test
+          for attempt in {1..30}; do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8000/api/account | grep -q '"balance":10000'
+          docker exec --user avria avria-api-test python -c \
+            "import os; p='/data/avria.sqlite3'; assert os.path.isfile(p) and os.access(p, os.W_OK)"
+          docker rm -f avria-api-test
