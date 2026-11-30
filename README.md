@@ -5,6 +5,7 @@ AVRIA AI Trading Platform — demo-only prototype.
 - `index.html`: browser interface for simulated trades.
 - `app.py`: FastAPI backend with SQLite account and trade endpoints.
 - `/health`: basic service health check.
+- `/api/analysis/crypto/{symbol}`: rule-based crypto market analysis for BTCUSDT, ETHUSDT, SOLUSDT and XRPUSDT using live Binance one-minute candles, EMA(9/21), RSI(14) and short-term momentum.
 - `/api/account` and `/api/trades`: account and demo-trade data.
 - Demo trade opening and closing use SQLite write transactions to prevent concurrent balance overspending and duplicate credits.
 - Telegram Mini App authentication is verified server-side using the signed `initData` payload.
