@@ -42,11 +42,11 @@ docker build -t avria-api .
 Run it with a persistent host directory mounted at `/data`:
 
 ```bash
-docker run -d --name avria-api -p 8000:8000 \\
-  -v avria-data:/data \\
-  -e TELEGRAM_BOT_TOKEN="YOUR_BOT_TOKEN" \\
-  -e DEV_MODE=false \\
-  -e AVRIA_FRONTEND_ORIGINS="https://avria-ai.github.io" \\
+docker run -d --name avria-api -p 8000:8000 \
+  -v avria-data:/data \
+  -e TELEGRAM_BOT_TOKEN="YOUR_BOT_TOKEN" \
+  -e DEV_MODE=false \
+  -e AVRIA_FRONTEND_ORIGINS="https://avria-ai.github.io" \
   avria-api
 ```
 
