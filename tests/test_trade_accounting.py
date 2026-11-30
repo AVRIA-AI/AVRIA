@@ -94,21 +94,30 @@ class TradeAccountingTests(unittest.TestCase):
 
     def test_overspending_does_not_create_trade_or_change_balance(self):
         async def scenario():
+            await avria.create_trade(
+                avria.TradeRequest(
+                    market="Cryptocurrency",
+                    asset="BTC / USDT",
+                    side="BUY",
+                    amount=10000,
+                ),
+                self.request,
+            )
             with self.assertRaises(HTTPException) as error:
                 await avria.create_trade(
                     avria.TradeRequest(
                         market="Cryptocurrency",
                         asset="BTC / USDT",
                         side="BUY",
-                        amount=10001,
+                        amount=1,
                     ),
                     self.request,
                 )
-            # Request schema rejects amounts above the demo account limit.
-            self.assertEqual(error.exception.status_code, 422)
+            self.assertEqual(error.exception.status_code, 400)
             account = await avria.account(self.request)
-            self.assertEqual(account["balance"], 10000)
-            self.assertEqual(await avria.list_trades(self.request), [])
+            self.assertEqual(account["balance"], 0)
+            trades = await avria.list_trades(self.request)
+            self.assertEqual(len(trades), 1)
 
         asyncio.run(scenario())
 
