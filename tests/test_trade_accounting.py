@@ -92,5 +92,53 @@ class TradeAccountingTests(unittest.TestCase):
         asyncio.run(scenario())
 
 
+    def test_overspending_does_not_create_trade_or_change_balance(self):
+        async def scenario():
+            with self.assertRaises(HTTPException) as error:
+                await avria.create_trade(
+                    avria.TradeRequest(
+                        market="Cryptocurrency",
+                        asset="BTC / USDT",
+                        side="BUY",
+                        amount=10001,
+                    ),
+                    self.request,
+                )
+            # Request schema rejects amounts above the demo account limit.
+            self.assertEqual(error.exception.status_code, 422)
+            account = await avria.account(self.request)
+            self.assertEqual(account["balance"], 10000)
+            self.assertEqual(await avria.list_trades(self.request), [])
+
+        asyncio.run(scenario())
+
+    def test_accounts_are_isolated_by_user(self):
+        async def scenario():
+            await avria.create_trade(
+                avria.TradeRequest(
+                    market="Cryptocurrency",
+                    asset="BTC / USDT",
+                    side="BUY",
+                    amount=250,
+                ),
+                self.request,
+            )
+            other_request = Request({
+                "type": "http",
+                "method": "GET",
+                "path": "/test",
+                "headers": [(b"x-demo-user", b"another-user")],
+                "query_string": b"",
+                "server": ("testserver", 80),
+                "client": ("testclient", 12345),
+                "scheme": "http",
+            })
+            other_account = await avria.account(other_request)
+            self.assertEqual(other_account["balance"], 10000)
+            self.assertEqual(other_account["open"], 0)
+
+        asyncio.run(scenario())
+
+
 if __name__ == "__main__":
     unittest.main()
