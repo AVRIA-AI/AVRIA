@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+import httpx
 from pydantic import BaseModel, Field
 
 load_dotenv()
@@ -196,6 +197,89 @@ async def close_trade(trade_id: int, payload: CloseTradeRequest, request: Reques
         )
         conn.commit()
         return {"ok": True, "returned_to_balance": returned}
+
+
+SUPPORTED_CRYPTO_SYMBOLS = {"BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT"}
+
+
+def calculate_ema(values: list[float], period: int) -> float:
+    if len(values) < period:
+        raise ValueError("Not enough values for EMA")
+    multiplier = 2 / (period + 1)
+    ema = sum(values[:period]) / period
+    for value in values[period:]:
+        ema = (value - ema) * multiplier + ema
+    return ema
+
+
+def analyze_crypto_closes(symbol: str, closes: list[float]) -> dict:
+    if symbol not in SUPPORTED_CRYPTO_SYMBOLS:
+        raise ValueError("Unsupported crypto symbol")
+    if len(closes) < 30 or any(not isinstance(v, (int, float)) or v <= 0 for v in closes):
+        raise ValueError("At least 30 positive closing prices are required")
+
+    ema_fast = calculate_ema(closes, 9)
+    ema_slow = calculate_ema(closes, 21)
+    changes = [closes[i] - closes[i - 1] for i in range(len(closes) - 14, len(closes))]
+    gains = sum(max(change, 0) for change in changes) / 14
+    losses = sum(max(-change, 0) for change in changes) / 14
+    if losses == 0:
+        rsi = 100.0 if gains > 0 else 50.0
+    else:
+        rsi = 100 - (100 / (1 + gains / losses))
+
+    momentum = ((closes[-1] / closes[-6]) - 1) * 100
+    ema_gap = ((ema_fast / ema_slow) - 1) * 100
+    if ema_fast > ema_slow and 50 <= rsi < 70 and momentum > 0:
+        signal = "BUY"
+        reason = "Short-term trend, RSI and recent momentum are aligned upward."
+    elif ema_fast < ema_slow and 30 < rsi <= 50 and momentum < 0:
+        signal = "SELL"
+        reason = "Short-term trend, RSI and recent momentum are aligned downward."
+    else:
+        signal = "HOLD"
+        reason = "Trend, momentum and RSI do not provide a sufficiently aligned setup."
+
+    alignment = min(100, round(abs(ema_gap) * 1000 + abs(rsi - 50) * 0.8))
+    strength = "LOW" if alignment < 20 else "MODERATE" if alignment < 50 else "HIGH"
+    return {
+        "symbol": symbol,
+        "signal": signal,
+        "strength": strength,
+        "price": round(closes[-1], 8),
+        "indicators": {
+            "ema_9": round(ema_fast, 8),
+            "ema_21": round(ema_slow, 8),
+            "rsi_14": round(rsi, 2),
+            "momentum_5_candles_pct": round(momentum, 4),
+        },
+        "reason": reason,
+        "method": "EMA(9/21) + RSI(14) + 5-candle momentum rules",
+        "disclaimer": "Rule-based educational analysis, not an AI prediction or investment advice.",
+    }
+
+
+@app.get("/api/analysis/crypto/{symbol}")
+async def crypto_analysis(symbol: str):
+    symbol = symbol.upper()
+    if symbol not in SUPPORTED_CRYPTO_SYMBOLS:
+        raise HTTPException(404, "Unsupported crypto symbol")
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            response = await client.get(
+                "https://api.binance.com/api/v3/klines",
+                params={"symbol": symbol, "interval": "1m", "limit": 60},
+            )
+            response.raise_for_status()
+            candles = response.json()
+        closes = [float(candle[4]) for candle in candles]
+        result = analyze_crypto_closes(symbol, closes)
+        result["timeframe"] = "1m"
+        result["candles_analyzed"] = len(closes)
+        result["generated_at"] = int(time.time())
+        return result
+    except (httpx.HTTPError, ValueError, TypeError, IndexError, KeyError):
+        raise HTTPException(502, "Market analysis is temporarily unavailable")
 
 
 @app.get("/health")
