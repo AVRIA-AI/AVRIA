@@ -16,6 +16,7 @@ Set these environment variables in the hosting provider's secret/environment set
 
 - `TELEGRAM_BOT_TOKEN`: token for the AVRIA Telegram bot. Keep it secret; never commit it to Git.
 - `DEV_MODE=false`: required for public deployment. The default is already false.
+- `AVRIA_FRONTEND_ORIGINS`: comma-separated browser origins allowed to call the API. Defaults to `https://avria-ai.github.io`.
 
 The API validates Telegram Mini App `initData` using Telegram's HMAC-SHA-256 procedure, checks the signature and rejects authentication data older than 24 hours. Authenticated requests must send the raw Telegram WebApp `initData` in the `X-Telegram-Init-Data` header.
 
