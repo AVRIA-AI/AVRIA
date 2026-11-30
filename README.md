@@ -29,7 +29,28 @@ Install dependencies from `requirements.txt`, then start:
 uvicorn app:app --host 0.0.0.0 --port 8000
 ```
 
-The SQLite database is created as `avria.sqlite3` beside `app.py`. A production host must provide persistent storage for this file; otherwise accounts and trades may be lost when the service is redeployed or restarted.
+The SQLite database defaults to `avria.sqlite3` beside `app.py`; set `AVRIA_DB_PATH` to a mounted persistent path in production (the supplied container defaults to `/data/avria.sqlite3`). The parent directory is created automatically. A persistent volume is mandatory or accounts and trades may be lost when the service is redeployed or restarted.
+
+## Container deployment
+
+A production container is provided in `Dockerfile`. Build it with:
+
+```bash
+docker build -t avria-api .
+```
+
+Run it with a persistent host directory mounted at `/data`:
+
+```bash
+docker run -d --name avria-api -p 8000:8000 \\
+  -v avria-data:/data \\
+  -e TELEGRAM_BOT_TOKEN="YOUR_BOT_TOKEN" \\
+  -e DEV_MODE=false \\
+  -e AVRIA_FRONTEND_ORIGINS="https://avria-ai.github.io" \\
+  avria-api
+```
+
+The container stores SQLite at `/data/avria.sqlite3`. The mounted volume is essential: do not deploy with an ephemeral filesystem if demo accounts and trades must survive restarts. Set the same environment variables in the hosting provider. Keep the Telegram bot token private and never commit it. The `.env.example` file documents the required settings; it contains no real credentials.
 
 ## Important current limitations
 - This is a simulated-trading prototype. It does not place orders with brokers or exchanges.
