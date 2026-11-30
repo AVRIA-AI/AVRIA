@@ -196,5 +196,33 @@ class TelegramAuthenticationTests(unittest.TestCase):
         self.assertEqual(error.exception.status_code, 401)
 
 
+class TechnicalAnalysisTests(unittest.TestCase):
+    def test_analysis_returns_documented_indicators_and_safe_signal(self):
+        closes = [
+            100 + index * 0.12 + ((index % 5) - 2) * 0.18
+            for index in range(60)
+        ]
+        result = avria.analyze_crypto_closes("BTCUSDT", closes)
+        self.assertIn(result["signal"], {"BUY", "SELL", "HOLD"})
+        self.assertIn(result["strength"], {"LOW", "MODERATE", "HIGH"})
+        self.assertEqual(result["symbol"], "BTCUSDT")
+        self.assertEqual(result["price"], round(closes[-1], 8))
+        self.assertIn("ema_9", result["indicators"])
+        self.assertIn("ema_21", result["indicators"])
+        self.assertIn("rsi_14", result["indicators"])
+        self.assertIn("momentum_5_candles_pct", result["indicators"])
+        self.assertIn("not an AI prediction", result["disclaimer"])
+
+    def test_analysis_rejects_unsupported_symbol(self):
+        with self.assertRaises(ValueError):
+            avria.analyze_crypto_closes("DOGEUSDT", [100.0] * 60)
+
+    def test_analysis_requires_enough_positive_prices(self):
+        with self.assertRaises(ValueError):
+            avria.analyze_crypto_closes("BTCUSDT", [100.0] * 20)
+        with self.assertRaises(ValueError):
+            avria.analyze_crypto_closes("BTCUSDT", [100.0] * 59 + [0.0])
+
+
 if __name__ == "__main__":
     unittest.main()
