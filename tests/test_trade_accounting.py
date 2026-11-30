@@ -1,7 +1,13 @@
 import asyncio
+import hashlib
+import hmac
+import json
+import os
+import time
 import tempfile
 import unittest
 from pathlib import Path
+from urllib.parse import urlencode
 from unittest.mock import patch
 
 from fastapi import HTTPException
@@ -147,6 +153,47 @@ class TradeAccountingTests(unittest.TestCase):
             self.assertEqual(other_account["open"], 0)
 
         asyncio.run(scenario())
+
+
+class TelegramAuthenticationTests(unittest.TestCase):
+    def make_init_data(self, token, auth_date=None):
+        values = {
+            "auth_date": str(auth_date or int(time.time())),
+            "query_id": "AAExampleQuery",
+            "user": json.dumps({"id": 123456789, "first_name": "AVRIA Test"}, separators=(",", ":")),
+        }
+        check_string = "\\n".join(
+            f"{key}={value}" for key, value in sorted(values.items())
+        )
+        secret_key = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
+        values["hash"] = hmac.new(
+            secret_key, check_string.encode(), hashlib.sha256
+        ).hexdigest()
+        return urlencode(values)
+
+    def test_valid_signed_telegram_init_data(self):
+        token = "123456:TEST_TOKEN"
+        with patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": token}):
+            user_id = avria.verify_telegram_init_data(self.make_init_data(token))
+        self.assertEqual(user_id, "123456789")
+
+    def test_tampered_telegram_init_data_is_rejected(self):
+        token = "123456:TEST_TOKEN"
+        init_data = self.make_init_data(token).replace("first_name", "last_name")
+        with patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": token}):
+            with self.assertRaises(HTTPException) as error:
+                avria.verify_telegram_init_data(init_data)
+        self.assertEqual(error.exception.status_code, 401)
+
+    def test_expired_telegram_init_data_is_rejected(self):
+        token = "123456:TEST_TOKEN"
+        old_date = int(time.time()) - 86401
+        with patch.dict(os.environ, {"TELEGRAM_BOT_TOKEN": token}):
+            with self.assertRaises(HTTPException) as error:
+                avria.verify_telegram_init_data(
+                    self.make_init_data(token, auth_date=old_date)
+                )
+        self.assertEqual(error.exception.status_code, 401)
 
 
 if __name__ == "__main__":
