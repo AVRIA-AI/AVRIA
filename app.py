@@ -18,7 +18,7 @@ from pydantic import BaseModel, Field
 
 load_dotenv()
 BASE = Path(__file__).resolve().parent
-DB_PATH = BASE / "avria.sqlite3"
+DB_PATH = Path(os.getenv("AVRIA_DB_PATH", str(BASE / "avria.sqlite3"))).expanduser()
 DEV_MODE = os.getenv("DEV_MODE", "false").lower() == "true"
 
 app = FastAPI(title="AVRIA AI Trading API", version="0.2.0")
@@ -43,7 +43,10 @@ if STATIC_DIR.is_dir():
 
 
 def db():
-    conn = sqlite3.connect(DB_PATH)
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
+    conn.execute("PRAGMA busy_timeout = 30000")
+    conn.execute("PRAGMA foreign_keys = ON")
     conn.row_factory = sqlite3.Row
     return conn
 
