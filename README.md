@@ -6,6 +6,9 @@ AVRIA AI Trading Platform — demo-only prototype.
 - `app.py`: FastAPI backend with SQLite account and trade endpoints.
 - `/health`: basic service health check.
 - `/api/account` and `/api/trades`: account and demo-trade data.
+- Demo trade opening and closing use SQLite write transactions to prevent concurrent balance overspending and duplicate credits.
+- Telegram Mini App authentication is verified server-side using the signed `initData` payload.
+- Automated tests cover trade accounting, per-user account isolation, and Telegram authentication.
 
 ## Backend configuration
 Set these environment variables in the hosting provider's secret/environment settings:
